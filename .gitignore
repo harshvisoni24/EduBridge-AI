@@ -1,0 +1,107 @@
+# ===== Environment & secrets =====
+.env
+.env.local
+.env.*.local
+!.env.example
+*.pem
+*.key
+secrets/
+venv/
+# ===== Node =====
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+
+# ===== Frontend (Vite) =====
+frontend/dist/
+frontend/.vite/
+
+# ===== Backend =====
+backend/dist/
+backend/uploads/
+backend/generated/
+
+# ===== Prisma =====
+backend/prisma/dev.db
+backend/prisma/dev.db-journal
+
+# ===== Python / AI service =====
+ai-service/venv/
+ai-service/.venv/
+ai-service/__pycache__/
+ai-service/**/__pycache__/
+ai-service/*.pyc
+ai-service/.pytest_cache/
+ai-service/.mypy_cache/
+ai-service/uploads/
+ai-service/models_cache/
+*.pyc
+__pycache__/
+
+# ===== Logs =====
+logs/
+*.log
+
+# ===== OS / Editor =====
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# ===== Uploaded documents (runtime data, not source) =====
+**/uploads/*
+!**/uploads/.gitkeep
+
+# ===== Misc =====
+*.zip
+*.tar.gz
+coverage/
+
+# Python virtual environment
+venv/
+.venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Build files
+build/
+dist/
+*.egg-info/
+
+# Testing
+.pytest_cache/
+.coverage
+
+# Node
+node_modules/
+
+# Database
+*.db
+*.sqlite3

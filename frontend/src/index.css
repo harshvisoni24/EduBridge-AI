@@ -1,0 +1,94 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* EduBridge AI design tokens — warm paper background, indigo trust +
+       amber encouragement, distinct from generic AI-chrome defaults. */
+    --background: 40 33% 97%;        /* #FAF9F6 paper */
+    --foreground: 245 42% 15%;       /* #1E1B4B ink */
+
+    --card: 0 0% 100%;
+    --card-foreground: 245 42% 15%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 245 42% 15%;
+
+    --primary: 243 58% 40%;          /* #3730A3 indigo */
+    --primary-foreground: 40 33% 97%;
+
+    --secondary: 245 30% 94%;
+    --secondary-foreground: 245 42% 20%;
+
+    --accent: 38 92% 50%;            /* #F59E0B amber */
+    --accent-foreground: 245 42% 12%;
+
+    --muted: 245 20% 94%;
+    --muted-foreground: 245 15% 45%;
+
+    --destructive: 0 72% 51%;        /* #DC2626 coral-red */
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 142 61% 30%;          /* #15803D */
+    --success-foreground: 0 0% 100%;
+
+    --warning: 38 92% 50%;
+    --warning-foreground: 245 42% 12%;
+
+    --border: 245 20% 87%;
+    --input: 245 20% 87%;
+    --ring: 243 58% 40%;
+
+    --radius: 0.75rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-display;
+  }
+
+  ::selection {
+    @apply bg-accent/30;
+  }
+
+  /* Visible keyboard focus everywhere, never suppressed */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  /* Signature "bridge path" divider used across student progress views */
+  .bridge-divider {
+    position: relative;
+    height: 2px;
+    background: linear-gradient(90deg, hsl(var(--primary) / 0.05), hsl(var(--primary) / 0.35), hsl(var(--primary) / 0.05));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

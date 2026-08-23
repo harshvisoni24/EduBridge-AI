@@ -1,0 +1,470 @@
+// ============================================================================
+// EduBridge AI — Prisma Schema
+// PostgreSQL (no extensions required). DATABASE_URL is read from the environment so this
+// schema works against any remote PostgreSQL instance.
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum Language {
+  ENGLISH
+  HINDI
+  GUJARATI
+}
+
+enum DifficultyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum EducationalLevel {
+  GRADE_6
+  GRADE_7
+  GRADE_8
+  GRADE_9
+  GRADE_10
+  GRADE_11
+  GRADE_12
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  SHORT_ANSWER
+  TRUE_FALSE
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum DoubtStatus {
+  OPEN
+  ANSWERED
+  NEEDS_REVIEW
+}
+
+enum DocumentStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum AttemptSource {
+  DIAGNOSTIC
+  PRACTICE
+  QUIZ
+}
+
+// ============================================================================
+// USERS & PROFILES
+// ============================================================================
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  role         Role
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  studentProfile StudentProfile?
+  teacherProfile TeacherProfile?
+
+  doubts               Doubt[]
+  quizAttempts         QuizAttempt[]
+  learningRecs         LearningRecommendation[]
+  riskScores           StudentRiskScore[]
+  uploadedDocuments    EducationalDocument[]    @relation("UploadedBy")
+  studentTopicMastery  StudentTopicMastery[]
+
+  @@map("users")
+  @@index([role])
+}
+
+model StudentProfile {
+  id                String           @id @default(uuid())
+  userId            String           @unique
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preferredLanguage Language         @default(ENGLISH)
+  educationalLevel  EducationalLevel @default(GRADE_8)
+  preferredDifficulty DifficultyLevel @default(INTERMEDIATE)
+  schoolName        String?
+  avatarColor       String           @default("#4F46E5")
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  classStudents ClassStudent[]
+
+  @@map("student_profiles")
+}
+
+model TeacherProfile {
+  id         String   @id @default(uuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schoolName String?
+  subjectSpecialty String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  classes Class[]
+
+  @@map("teacher_profiles")
+}
+
+// ============================================================================
+// CURRICULUM: SUBJECTS & TOPICS
+// ============================================================================
+
+model Subject {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  iconName    String   @default("BookOpen")
+  colorHex    String   @default("#4F46E5")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  topics    Topic[]
+  documents EducationalDocument[]
+
+  @@map("subjects")
+}
+
+model Topic {
+  id             String   @id @default(uuid())
+  subjectId      String
+  subject        Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  name           String
+  slug           String
+  description    String?
+  orderIndex     Int      @default(0)
+  difficultyBase DifficultyLevel @default(INTERMEDIATE)
+  prerequisiteTopicId String?
+  prerequisiteTopic   Topic?  @relation("TopicPrerequisite", fields: [prerequisiteTopicId], references: [id])
+  dependentTopics     Topic[] @relation("TopicPrerequisite")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  documentChunks DocumentChunk[]
+  questions      Question[]
+  mastery        StudentTopicMastery[]
+  doubts         Doubt[]
+  quizAttempts   QuizAttempt[]
+
+  @@unique([subjectId, slug])
+  @@map("topics")
+  @@index([subjectId])
+}
+
+// ============================================================================
+// KNOWLEDGE BASE: DOCUMENTS & CHUNKS (RAG)
+// ============================================================================
+
+model EducationalDocument {
+  id               String         @id @default(uuid())
+  title            String
+  authorOrg        String?
+  sourceUrl        String?
+  subjectId        String?
+  subject          Subject?       @relation(fields: [subjectId], references: [id])
+  license          String?        @default("Public/Open Educational Resource")
+  status           DocumentStatus @default(PENDING)
+  originalFilename String?
+  storagePath      String?
+  pageCount        Int?
+  chunkCount       Int            @default(0)
+  ingestErrorMessage String?
+  uploadedById     String?
+  uploadedBy       User?          @relation("UploadedBy", fields: [uploadedById], references: [id])
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  chunks DocumentChunk[]
+
+  @@map("educational_documents")
+  @@index([status])
+}
+
+model DocumentChunk {
+  id           String               @id @default(uuid())
+  documentId   String
+  document     EducationalDocument  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  topicId      String?
+  topic        Topic?               @relation(fields: [topicId], references: [id])
+  chunkIndex   Int
+  content      String
+  pageNumber   Int?
+  chapter      String?
+  tokenCount   Int?
+  /// Embedding vector stored as a plain Postgres float array (no pgvector
+  /// extension required). Empty array = not yet indexed by the ingestion
+  /// pipeline. Dimension matches the configured embedding model (default:
+  /// 384 for all-MiniLM-L6-v2). Similarity search is done in the Python AI
+  /// service using numpy rather than in SQL. Note: Prisma doesn't support
+  /// optional scalar lists, so this defaults to [] rather than being null.
+  embedding    Float[]
+  createdAt    DateTime             @default(now())
+
+  citations Citation[]
+
+  @@map("document_chunks")
+  @@index([documentId])
+  @@index([topicId])
+}
+
+// ============================================================================
+// QUESTIONS, QUIZZES, ATTEMPTS
+// ============================================================================
+
+model Question {
+  id             String          @id @default(uuid())
+  topicId        String
+  topic          Topic           @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  type           QuestionType    @default(MULTIPLE_CHOICE)
+  difficulty     DifficultyLevel @default(INTERMEDIATE)
+  text           String
+  options        Json?
+  correctAnswer  String
+  explanation    String
+  conceptTested  String?
+  isAiGenerated  Boolean         @default(false)
+  isDiagnostic   Boolean         @default(false)
+  generatedForUserId String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  quizAnswers QuizAnswer[]
+
+  @@map("questions")
+  @@index([topicId])
+  @@index([isDiagnostic])
+}
+
+model QuizAttempt {
+  id           String        @id @default(uuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source       AttemptSource @default(PRACTICE)
+  topicId      String?
+  topic        Topic?        @relation(fields: [topicId], references: [id])
+  totalQuestions Int
+  correctCount   Int
+  scorePercent   Float
+  durationSeconds Int?
+  startedAt    DateTime      @default(now())
+  completedAt  DateTime?
+
+  answers QuizAnswer[]
+
+  @@map("quiz_attempts")
+  @@index([userId])
+  @@index([topicId])
+}
+
+model QuizAnswer {
+  id            String      @id @default(uuid())
+  attemptId     String
+  attempt       QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId    String
+  question      Question    @relation(fields: [questionId], references: [id])
+  studentAnswer String
+  isCorrect     Boolean
+  timeSpentSeconds Int?
+  createdAt     DateTime    @default(now())
+
+  @@map("quiz_answers")
+  @@index([attemptId])
+  @@index([questionId])
+}
+
+// ============================================================================
+// MASTERY TRACKING
+// ============================================================================
+
+model StudentTopicMastery {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topicId          String
+  topic            Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  masteryPercent   Float    @default(0)
+  attemptsCount    Int      @default(0)
+  correctCount     Int      @default(0)
+  consecutiveWrong Int      @default(0)
+  lastAttemptAt    DateTime?
+  updatedAt        DateTime @updatedAt
+  createdAt        DateTime @default(now())
+
+  @@unique([userId, topicId])
+  @@map("student_topic_mastery")
+  @@index([userId])
+  @@index([topicId])
+}
+
+// ============================================================================
+// AI DOUBT SOLVING
+// ============================================================================
+
+model Doubt {
+  id               String      @id @default(uuid())
+  userId           String
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topicId          String?
+  topic            Topic?      @relation(fields: [topicId], references: [id])
+  questionText     String
+  language         Language    @default(ENGLISH)
+  requestedDifficulty DifficultyLevel @default(INTERMEDIATE)
+  status           DoubtStatus @default(OPEN)
+  createdAt        DateTime    @default(now())
+
+  aiResponse AiResponse?
+
+  @@map("doubts")
+  @@index([userId])
+}
+
+model AiResponse {
+  id                String   @id @default(uuid())
+  doubtId           String   @unique
+  doubt             Doubt    @relation(fields: [doubtId], references: [id], onDelete: Cascade)
+  explanationText   String
+  hadSufficientContext Boolean @default(true)
+  modelUsed         String?
+  language          Language @default(ENGLISH)
+  difficulty        DifficultyLevel @default(INTERMEDIATE)
+  createdAt         DateTime @default(now())
+
+  citations Citation[]
+
+  @@map("ai_responses")
+}
+
+model Citation {
+  id           String         @id @default(uuid())
+  aiResponseId String
+  aiResponse   AiResponse     @relation(fields: [aiResponseId], references: [id], onDelete: Cascade)
+  chunkId      String?
+  chunk        DocumentChunk? @relation(fields: [chunkId], references: [id])
+  sourceTitle  String
+  authorOrg    String?
+  pageNumber   Int?
+  sourceUrl    String?
+  snippet      String?
+  createdAt    DateTime       @default(now())
+
+  @@map("citations")
+  @@index([aiResponseId])
+}
+
+// ============================================================================
+// RECOMMENDATIONS
+// ============================================================================
+
+model LearningRecommendation {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topicName   String
+  reason      String
+  actionLabel String
+  actionType  String   @default("PRACTICE")
+  priority    Int      @default(1)
+  isDismissed Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@map("learning_recommendations")
+  @@index([userId])
+}
+
+// ============================================================================
+// TEACHER-FACING: RISK ENGINE
+// ============================================================================
+
+model StudentRiskScore {
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  riskLevel     RiskLevel
+  riskScore     Float
+  reasons       Json
+  averageScore  Float?
+  weakestTopic  String?
+  computedAt    DateTime  @default(now())
+
+  @@map("student_risk_scores")
+  @@index([userId])
+  @@index([riskLevel])
+}
+
+model Misconception {
+  id                 String   @id @default(uuid())
+  topicId            String?
+  topicName          String
+  description        String
+  incorrectPattern   String
+  affectedStudentCount Int    @default(0)
+  interventionSuggestion String
+  computedAt         DateTime @default(now())
+
+  @@map("misconceptions")
+}
+
+// ============================================================================
+// CLASSES (TEACHER <-> STUDENT ORGANIZATION)
+// ============================================================================
+
+model Class {
+  id          String   @id @default(uuid())
+  teacherId   String
+  teacher     TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  name        String
+  gradeLevel  EducationalLevel @default(GRADE_8)
+  subjectName String?
+  joinCode    String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  students ClassStudent[]
+
+  @@map("classes")
+  @@index([teacherId])
+}
+
+model ClassStudent {
+  id        String         @id @default(uuid())
+  classId   String
+  class     Class          @relation(fields: [classId], references: [id], onDelete: Cascade)
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  joinedAt  DateTime       @default(now())
+
+  @@unique([classId, studentId])
+  @@map("class_students")
+  @@index([classId])
+  @@index([studentId])
+}
